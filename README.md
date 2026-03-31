@@ -4,11 +4,14 @@ Multi-agent healthcare system for post-discharge patient care. Patients upload m
 
 ## Tech Stack
 
-- **Backend:** Python 3.12+ / FastAPI
-- **AI:** LangChain + LangGraph, Anthropic Claude
-- **Database:** MongoDB (Motor async driver)
-- **Messaging:** Twilio WhatsApp API
-- **Scheduling:** APScheduler (MongoDB-backed)
+| Layer | Technology |
+|-------|-----------|
+| **Frontend** | React 18, TypeScript, Vite, Tailwind CSS, React Router, Axios |
+| **Backend** | Python 3.12+, FastAPI, Pydantic |
+| **AI** | LangChain + LangGraph, Anthropic Claude |
+| **Database** | MongoDB (Motor async driver) |
+| **Messaging** | Twilio WhatsApp API |
+| **Scheduling** | APScheduler (MongoDB-backed) |
 
 ## Architecture
 
@@ -27,21 +30,36 @@ START → Intake Agent (OCR + Claude extraction)
 
 ## Prerequisites
 
-- **Python 3.12+**
+- **Node.js 20+** (for frontend)
+- **Python 3.12+** (for backend)
 - **MongoDB** (local or Docker)
 - **Anthropic API key** (for Claude-powered agents)
 - **Twilio account** (optional, for WhatsApp features)
 
-## Setup
+## Quick Start
 
-### 1. Clone and install dependencies
+### 1. Clone and install
 
 ```bash
 git clone <repo-url>
 cd ML-DC
+```
+
+**Backend:**
+
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
+```
+
+**Frontend:**
+
+```bash
+cd frontend
+nvm use 20        # or ensure Node.js 20+ is active
+npm install
+cd ..
 ```
 
 ### 2. Install and start MongoDB (macOS)
@@ -80,27 +98,59 @@ TWILIO_WHATSAPP_FROM=whatsapp:+14155238886
 ### 4. Seed the database
 
 ```bash
+source .venv/bin/activate
 python -m scripts.seed_db
 ```
 
 This creates 8 sample healthcare providers and 1 test patient (Rahul Verma).
 
-### 5. Start the server
+### 5. Start both servers
+
+**Terminal 1 — Backend (port 8000):**
 
 ```bash
+cd ML-DC
+source .venv/bin/activate
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+**Terminal 2 — Frontend (port 3000):**
+
+```bash
+cd ML-DC/frontend
+nvm use 20
+npm run dev
 ```
 
 ### 6. Open in browser
 
 | URL | Description |
 |-----|-------------|
-| http://localhost:8000/docs | Swagger UI (interactive API explorer) |
+| **http://localhost:3000** | Frontend dashboard |
+| http://localhost:8000/docs | Swagger UI (API explorer) |
 | http://localhost:8000/health | Health check |
+
+Register an account at http://localhost:3000/register, then explore the dashboard.
+
+## Frontend Pages
+
+| Page | Route | Description |
+|------|-------|-------------|
+| **Login** | `/login` | JWT authentication with gradient card UI |
+| **Register** | `/register` | Create account with name, email, password |
+| **Dashboard** | `/` | Stat cards (patients, alerts, runs, providers), recent patients table, recent alerts |
+| **Patients** | `/patients` | Searchable patient table with status badges, pagination |
+| **Create Patient** | `/patients/new` | Multi-section form: basic info, medications, insurance, emergency contact |
+| **Patient Detail** | `/patients/:id` | 6-card grid: overview, medications, follow-ups, alerts, agent runs, check-ins. Upload documents, trigger agents, schedule check-ins |
+| **Alerts** | `/alerts` | Filter by patient/severity/status, acknowledge and resolve actions |
+| **Providers** | `/providers` | Search by specialty, insurance, city, budget. Result cards with ratings and fees |
+| **Agent Runs** | `/agents` | Orchestrator run history, expandable agent details, trigger new runs |
 
 ## Running Tests
 
 ```bash
+source .venv/bin/activate
+
 # All tests (35 tests)
 python -m pytest tests/ -v
 
@@ -111,7 +161,7 @@ python -m pytest tests/unit/ -v
 python -m pytest tests/integration/ -v
 ```
 
-## API Endpoints
+## API Endpoints (27 routes)
 
 ### Auth
 | Method | Endpoint | Description |
@@ -167,6 +217,62 @@ python -m pytest tests/integration/ -v
 |--------|----------|-------------|
 | POST | `/api/v1/webhooks/twilio/whatsapp` | Twilio WhatsApp inbound |
 
+## Project Structure
+
+```
+ML-DC/
+├── frontend/                       # React frontend
+│   ├── src/
+│   │   ├── main.tsx                # Entry point with AuthProvider
+│   │   ├── App.tsx                 # Router with protected routes
+│   │   ├── index.css               # Tailwind imports
+│   │   ├── lib/
+│   │   │   └── api.ts              # Axios client, JWT interceptors, all API functions
+│   │   ├── context/
+│   │   │   └── AuthContext.tsx      # Auth state, login/register/logout
+│   │   ├── components/
+│   │   │   └── Layout.tsx          # Sidebar + header dashboard layout
+│   │   └── pages/
+│   │       ├── LoginPage.tsx       # Login form
+│   │       ├── RegisterPage.tsx    # Registration form
+│   │       ├── DashboardPage.tsx   # Overview with stats + tables
+│   │       ├── PatientsPage.tsx    # Patient list with search
+│   │       ├── CreatePatientPage.tsx # Multi-section patient form
+│   │       ├── PatientDetailPage.tsx # Patient dashboard (6 cards)
+│   │       ├── AlertsPage.tsx      # Alert management
+│   │       ├── ProvidersPage.tsx   # Provider search
+│   │       └── AgentRunsPage.tsx   # Orchestrator run history
+│   ├── package.json
+│   └── vite.config.ts              # Vite + Tailwind + API proxy
+│
+├── app/                            # FastAPI backend
+│   ├── main.py                     # App, lifespan, middleware
+│   ├── config.py                   # Environment-based settings
+│   ├── api/v1/                     # REST endpoints (8 modules)
+│   ├── agents/                     # LangGraph multi-agent system
+│   │   ├── state.py                # Shared PatientCareState
+│   │   ├── orchestrator.py         # StateGraph (11 nodes)
+│   │   ├── router.py               # LLM-based routing + parallel fan-out
+│   │   ├── intake/                 # Document OCR + Claude extraction
+│   │   ├── med_safety/             # Drug interactions (RxNav API)
+│   │   ├── insurance/              # Bill audit + appeal generation
+│   │   ├── care_coordination/      # WhatsApp check-ins + red flags
+│   │   ├── logistics/              # Provider search + booking
+│   │   └── recovery_audit/         # Recovery score + checklist
+│   ├── services/                   # Business logic (8 modules)
+│   ├── models/                     # Pydantic schemas
+│   ├── db/                         # MongoDB connection + repositories
+│   └── middleware/                 # Auth + request logging
+│
+├── tests/                          # 35 tests (24 unit + 11 integration)
+├── scripts/
+│   └── seed_db.py                  # Sample providers + patient
+├── pyproject.toml                  # Python dependencies
+├── Dockerfile                      # Multi-stage (dev + prod)
+├── docker-compose.yml              # Dev: app + MongoDB
+└── docker-compose.prod.yml         # Production with resource limits
+```
+
 ## Quick Test Commands
 
 ```bash
@@ -190,53 +296,12 @@ curl -X POST "http://localhost:8000/api/v1/documents/PATIENT_ID/upload" \
 curl http://localhost:8000/api/v1/patients/PATIENT_ID/dashboard
 ```
 
-## Project Structure
-
-```
-app/
-├── main.py                     # FastAPI app, lifespan, middleware
-├── config.py                   # Environment-based settings
-├── api/v1/                     # REST endpoints
-│   ├── auth.py                 # JWT auth (register/login/refresh)
-│   ├── patients.py             # Patient CRUD + dashboard + scheduling
-│   ├── documents.py            # File upload → triggers orchestrator
-│   ├── alerts.py               # Alert management
-│   ├── agents.py               # Orchestrator run status
-│   ├── providers.py            # Provider directory search
-│   ├── appointments.py         # Appointment management
-│   └── webhooks.py             # Twilio WhatsApp inbound
-├── agents/                     # LangGraph multi-agent system
-│   ├── state.py                # Shared PatientCareState
-│   ├── orchestrator.py         # StateGraph (11 nodes)
-│   ├── router.py               # LLM-based routing + parallel fan-out
-│   ├── intake/                 # Document OCR + Claude extraction
-│   ├── med_safety/             # Drug interactions (RxNav API)
-│   ├── insurance/              # Bill audit + appeal generation
-│   ├── care_coordination/      # WhatsApp check-ins + red flags
-│   ├── logistics/              # Provider search + booking
-│   └── recovery_audit/         # Recovery score + checklist
-├── services/                   # Business logic
-│   ├── auth.py                 # JWT + bcrypt
-│   ├── ocr.py                  # PyMuPDF + Tesseract
-│   ├── file_storage.py         # Local/S3 file storage
-│   ├── whatsapp.py             # Twilio WhatsApp
-│   ├── scheduling.py           # APScheduler (MongoDB-backed)
-│   ├── checkin_runner.py       # Daily check-in job runner
-│   ├── escalation.py           # Clinical escalation workflow
-│   └── notifications.py        # Alert dispatch
-├── models/                     # Pydantic schemas
-├── db/                         # MongoDB connection + repositories
-└── middleware/                 # Auth + request logging
-tests/
-├── unit/                       # 24 unit tests
-└── integration/                # 11 API integration tests
-```
-
 ## Stopping Services
 
 ```bash
-# Stop the server
-Ctrl+C
+# Stop frontend: Ctrl+C in Terminal 2
+
+# Stop backend: Ctrl+C in Terminal 1
 
 # Stop MongoDB
 brew services stop mongodb/brew/mongodb-community
