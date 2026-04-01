@@ -58,7 +58,7 @@ pip install -e ".[dev]"
 ```bash
 cd frontend
 nvm use 20        # or ensure Node.js 20+ is active
-npm install
+npm install    #npm run dev
 cd ..
 ```
 
